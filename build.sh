@@ -13,7 +13,8 @@ if security find-certificate -c "DockMinimize Local" >/dev/null 2>&1; then
 else
   codesign --force --sign - $APP
 fi
-pkill -x DockMinimize 2>/dev/null || true
 rm -rf /Applications/DockMinimize.app
 ditto $APP /Applications/DockMinimize.app
+# Restart przez launchd (zwykłe pkill launchd od razu podnosi, czasem jeszcze stary plik).
+launchctl kickstart -k gui/$(id -u)/pl.spartcom.dockminimize 2>/dev/null || open /Applications/DockMinimize.app
 echo "Zainstalowano /Applications/DockMinimize.app"
