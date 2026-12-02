@@ -1,66 +1,64 @@
 # DockMinimize
 
-Dock w macOS, który zachowuje się jak pasek zadań w Windowsie. Mały program na
-pasku menu, napisany w Swifcie, bez zależności.
+Make the macOS Dock behave like the Windows taskbar. A tiny menu bar app written
+in Swift, with no dependencies.
 
-*A tiny macOS menu bar app that makes the Dock behave like the Windows taskbar:
-click to minimize, scroll to show/hide windows, hover for window previews.*
+## Features
 
-## Co robi
+- **Click the active app's icon** to minimize all of its windows. Click again to
+  restore **all** of them (macOS on its own restores only one).
+- **Scroll on an icon** (mouse wheel or two fingers): up shows all of the app's
+  windows, down minimizes them. One action per gesture.
+- **Window previews on hover**: rest the cursor on an icon for 0.4 s and a panel
+  with window thumbnails appears. Click a thumbnail to bring that window to the
+  front (minimized windows too); the × button closes it.
+- Dragging and press-and-hold on icons work as usual. Clicks with Cmd, Option,
+  Ctrl or Shift go straight to the Dock (Option-click still hides the app).
+- Menu bar icon: toggle minimizing, toggle previews, quit.
 
-- **Klik w ikonę aktywnej aplikacji** minimalizuje wszystkie jej okna. Kolejny
-  klik przywraca **wszystkie** (macOS sam przywraca tylko jedno).
-- **Kółko myszy / dwa palce na ikonie**: w górę pokazuje wszystkie okna
-  aplikacji, w dół je minimalizuje. Jedna akcja na gest.
-- **Podgląd okien po najechaniu**: po zatrzymaniu kursora na ikonie (0,4 s)
-  pojawia się panel z miniaturami okien. Klik w miniaturę wyciąga okno (także
-  zminimalizowane), krzyżyk je zamyka.
-- Przeciąganie i przytrzymanie ikon działa jak zwykle. Klik z Cmd, Option, Ctrl
-  albo Shift trafia do Docku bez zmian (Option + klik nadal ukrywa aplikację).
-- Ikona na pasku menu: włącz/wyłącz minimalizowanie, włącz/wyłącz podgląd, zakończ.
+## Installation
 
-## Instalacja
-
-Wymaga macOS 14+ i narzędzi Xcode (`xcode-select --install`).
+Requires macOS 14+ and the Xcode command line tools (`xcode-select --install`).
 
 ```sh
 git clone https://github.com/KamilMichalski0/dock-minimize.git
 cd dock-minimize
-./make-cert.sh   # jednorazowo: lokalny certyfikat, żeby uprawnienia przetrwały przebudowę
-./build.sh       # buduje i instaluje do /Applications
+./make-cert.sh   # once: a local signing certificate, so permissions survive rebuilds
+./build.sh       # builds and installs to /Applications
 open /Applications/DockMinimize.app
 ```
 
-Przy pierwszym uruchomieniu nadaj uprawnienia w Ustawieniach systemowych →
-Prywatność i ochrona:
+On first launch, grant the permissions in System Settings → Privacy & Security:
 
-- **Dostępność** - przechwytywanie kliknięć i sterowanie oknami (wymagane),
-- **Nagrywanie ekranu** - obrazy w podglądzie okien (bez niego podgląd pokazuje
-  tytuły i ikonę aplikacji).
+- **Accessibility** - intercepting clicks and controlling windows (required),
+- **Screen Recording** - images in window previews (without it, previews show
+  window titles and the app icon).
 
-Autostart przy logowaniu:
+Start at login:
 
 ```sh
 cp pl.spartcom.dockminimize.plist ~/Library/LaunchAgents/
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/pl.spartcom.dockminimize.plist
 ```
 
-Po zmianach w kodzie wystarczy `./build.sh` - program sam się zrestartuje.
+After changing the code, just run `./build.sh` - the app restarts itself.
 
-## Jak to działa
+## How it works
 
-- `CGEventTap` przechwytuje kliknięcia i przewijanie nad Dockiem.
-- API Dostępności (`AXUIElementCopyElementAtPosition`) mówi, która ikona leży
-  pod kursorem, i steruje oknami (`AXMinimized`, `AXRaise`).
-- Miniatury robi ScreenCaptureKit (`SCScreenshotManager`).
-- Kod: `Sources/main.swift` (klik, kółko, menu), `Sources/Previews.swift` (podgląd).
+- A `CGEventTap` intercepts clicks and scrolling over the Dock.
+- The Accessibility API (`AXUIElementCopyElementAtPosition`) tells which icon is
+  under the cursor and controls windows (`AXMinimized`, `AXRaise`).
+- Thumbnails come from ScreenCaptureKit (`SCScreenshotManager`).
+- Code: `Sources/main.swift` (click, scroll, menu), `Sources/Previews.swift`
+  (previews).
 
-## Ograniczenia
+## Limitations
 
-- Podgląd pokazuje okna z bieżącego biurka (Spaces).
-- Zminimalizowane okno ma miniaturę tylko wtedy, gdy program widział je wcześniej
-  na ekranie; inaczej ikonę aplikacji.
+- Previews show windows from the current Space only.
+- A minimized window has a thumbnail only if the app saw it on screen before it
+  was minimized; otherwise the app icon is shown.
+- The UI strings (menu items) are in Polish.
 
-## Licencja
+## License
 
 MIT
