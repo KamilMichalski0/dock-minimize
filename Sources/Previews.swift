@@ -112,7 +112,7 @@ final class ThumbView: NSView {
         image.layer?.cornerRadius = 4
         addSubview(image)
 
-        close.image = NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: "Zamknij okno")
+        close.image = NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: NSLocalizedString("preview.close", comment: ""))
         close.isBordered = false
         close.contentTintColor = .secondaryLabelColor
         close.target = self

@@ -14,7 +14,9 @@ in Swift, with no dependencies.
   front (minimized windows too); the × button closes it.
 - Dragging and press-and-hold on icons work as usual. Clicks with Cmd, Option,
   Ctrl or Shift go straight to the Dock (Option-click still hides the app).
-- Menu bar icon: toggle minimizing, toggle previews, quit.
+- Menu bar icon: toggle minimizing, toggle previews, quit. The menu follows the
+  system language (English and Polish included; add a `Resources/<lang>.lproj`
+  to translate).
 
 ## Installation
 
@@ -57,7 +59,6 @@ After changing the code, just run `./build.sh` - the app restarts itself.
 - Previews show windows from the current Space only.
 - A minimized window has a thumbnail only if the app saw it on screen before it
   was minimized; otherwise the app icon is shown.
-- The UI strings (menu items) are in Polish.
 
 ## License
 

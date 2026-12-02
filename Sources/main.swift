@@ -273,16 +273,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         item.button?.image = NSImage(systemSymbolName: "dock.arrow.down.rectangle",
                                      accessibilityDescription: "DockMinimize")
         let menu = NSMenu()
-        toggle = NSMenuItem(title: "Włączone", action: #selector(flip), keyEquivalent: "")
+        toggle = NSMenuItem(title: NSLocalizedString("menu.enabled", comment: ""), action: #selector(flip), keyEquivalent: "")
         toggle.target = self
         toggle.state = .on
         menu.addItem(toggle)
-        previewToggle = NSMenuItem(title: "Podgląd okien po najechaniu", action: #selector(flipPreviews), keyEquivalent: "")
+        previewToggle = NSMenuItem(title: NSLocalizedString("menu.previews", comment: ""), action: #selector(flipPreviews), keyEquivalent: "")
         previewToggle.target = self
         previewToggle.state = .on
         menu.addItem(previewToggle)
         menu.addItem(.separator())
-        menu.addItem(NSMenuItem(title: "Zakończ DockMinimize", action: #selector(NSApp.terminate), keyEquivalent: "q"))
+        menu.addItem(NSMenuItem(title: NSLocalizedString("menu.quit", comment: ""), action: #selector(NSApp.terminate), keyEquivalent: "q"))
         item.menu = menu
 
         onDockInteraction = { [weak self] p in self?.previews.dockInteraction(at: p) }
