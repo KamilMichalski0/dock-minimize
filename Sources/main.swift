@@ -311,6 +311,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
+// Jedna kopia naraz (np. "Zakończ i otwórz ponownie" z okna uprawnień plus autostart).
+if NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
+    .contains(where: { $0.processIdentifier != getpid() }) { exit(0) }
+
 let app = NSApplication.shared
 let delegate = AppDelegate()
 app.delegate = delegate
