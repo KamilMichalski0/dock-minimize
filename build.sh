@@ -6,7 +6,7 @@ set -e
 cd "${0:A:h}"
 APP=build/DockMinimize.app
 rm -rf build && mkdir -p $APP/Contents/MacOS
-swiftc -O -swift-version 5 -o $APP/Contents/MacOS/DockMinimize Sources/main.swift
+swiftc -O -swift-version 5 -o $APP/Contents/MacOS/DockMinimize Sources/*.swift
 cp Info.plist $APP/Contents/Info.plist
 if security find-certificate -c "DockMinimize Local" >/dev/null 2>&1; then
   codesign --force --sign "DockMinimize Local" $APP

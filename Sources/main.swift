@@ -64,7 +64,10 @@ enum Dock {
     }
 
     /// Aplikacja, której ikona w Docku leży pod punktem `p` (współrzędne ekranu, góra-lewo).
-    static func app(at p: CGPoint) -> NSRunningApplication? {
+    static func app(at p: CGPoint) -> NSRunningApplication? { item(at: p)?.app }
+
+    /// Uruchomiona aplikacja pod punktem `p` razem z prostokątem jej ikony (współrzędne AX).
+    static func item(at p: CGPoint) -> (app: NSRunningApplication, icon: CGRect)? {
         if let f = frame, !f.contains(p) { return nil }
         var hit: AXUIElement?
         guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(p.x), Float(p.y), &hit) == .success,
@@ -77,9 +80,10 @@ enum Dock {
               let url: URL = axAttr(el, kAXURLAttribute) else { return nil }
 
         let target = url.standardizedFileURL.resolvingSymlinksInPath()
-        return NSWorkspace.shared.runningApplications.first {
+        guard let app = NSWorkspace.shared.runningApplications.first(where: {
             $0.bundleURL?.standardizedFileURL.resolvingSymlinksInPath() == target
-        }
+        }), let icon = axFrame(el) else { return nil }
+        return (app, icon)
     }
 }
 
@@ -113,6 +117,9 @@ func perform(_ action: Action, on app: NSRunningApplication) {
 
 // MARK: - Przechwytywanie zdarzeń
 
+/// Wywoływane przy każdym kliknięciu i przewinięciu nad Dockiem (podgląd okien się wtedy chowa).
+var onDockInteraction: ((CGPoint) -> Void)?
+
 /// Znacznik zdarzeń, które sami odsyłamy do Docku - tap ma je przepuścić bez zmian.
 private let replayMarker: Int64 = 0x444D_494E  // "DMIN"
 
@@ -137,7 +144,7 @@ final class EventTap {
     static let scrollCooldown: TimeInterval = 0.5
 
     func start() -> Bool {
-        let types: [CGEventType] = [.leftMouseDown, .leftMouseUp, .leftMouseDragged, .scrollWheel]
+        let types: [CGEventType] = [.leftMouseDown, .leftMouseUp, .leftMouseDragged, .scrollWheel, .rightMouseDown]
         let mask = types.reduce(CGEventMask(0)) { $0 | (1 << $1.rawValue) }
         guard let tap = CGEvent.tapCreate(
             tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
@@ -151,6 +158,10 @@ final class EventTap {
 
     fileprivate func handle(_ type: CGEventType, _ event: CGEvent) -> CGEvent? {
         if event.getIntegerValueField(.eventSourceUserData) == replayMarker { return event }
+        if type == .leftMouseDown || type == .rightMouseDown || type == .scrollWheel,
+           let f = Dock.frame, f.contains(event.location) {
+            onDockInteraction?(event.location)
+        }
 
         switch type {
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
@@ -252,8 +263,10 @@ private func tapCallback(proxy: CGEventTapProxy, type: CGEventType, event: CGEve
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let events = EventTap()
+    let previews = PreviewController()
     var item: NSStatusItem!
     var toggle: NSMenuItem!
+    var previewToggle: NSMenuItem!
 
     func applicationDidFinishLaunching(_ note: Notification) {
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -264,26 +277,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         toggle.target = self
         toggle.state = .on
         menu.addItem(toggle)
+        previewToggle = NSMenuItem(title: "Podgląd okien po najechaniu", action: #selector(flipPreviews), keyEquivalent: "")
+        previewToggle.target = self
+        previewToggle.state = .on
+        menu.addItem(previewToggle)
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Zakończ DockMinimize", action: #selector(NSApp.terminate), keyEquivalent: "q"))
         item.menu = menu
 
+        onDockInteraction = { [weak self] p in self?.previews.dockInteraction(at: p) }
         startWhenTrusted()
     }
 
     /// Bez uprawnienia Dostępności tap się nie utworzy - pytamy raz i czekamy, aż użytkownik je da.
     func startWhenTrusted() {
         let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-        if AXIsProcessTrustedWithOptions(opts), events.start() { return }
+        if AXIsProcessTrustedWithOptions(opts), events.start() { previews.start(); return }
         Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] t in
             guard let self, AXIsProcessTrusted(), self.events.start() else { return }
             t.invalidate()
+            self.previews.start()
         }
     }
 
     @objc func flip() {
         events.enabled.toggle()
         toggle.state = events.enabled ? .on : .off
+    }
+
+    @objc func flipPreviews() {
+        previews.enabled.toggle()
+        previewToggle.state = previews.enabled ? .on : .off
     }
 }
 
