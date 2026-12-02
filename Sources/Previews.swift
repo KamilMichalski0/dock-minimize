@@ -1,12 +1,12 @@
-// Podgląd okien po najechaniu na ikonę w Docku (jak miniatury na pasku zadań Windows).
-// Okna bierzemy z Dostępności (AX): tytuł, stan zminimalizowania, przycisk zamknięcia.
-// Obrazy okien z ScreenCaptureKit - wymaga uprawnienia "Nagrywanie ekranu"; bez niego
-// panel pokazuje ikonę aplikacji i tytuły.
+// Window previews when hovering a Dock icon (like taskbar thumbnails in Windows).
+// Windows come from Accessibility (AX): title, minimized state, close button.
+// Window images come from ScreenCaptureKit - requires the Screen Recording permission;
+// without it the panel shows the app icon and window titles.
 import AppKit
 import ApplicationServices
 import ScreenCaptureKit
 
-/// Prywatne, ale stabilne od lat API (używają go AltTab, DockDoor): numer okna dla elementu AX.
+/// Private but stable for years (used by AltTab, DockDoor): the window number for an AX element.
 @_silgen_name("_AXUIElementGetWindow")
 func _AXUIElementGetWindow(_ el: AXUIElement, _ id: UnsafeMutablePointer<CGWindowID>) -> AXError
 
@@ -15,9 +15,9 @@ func windowID(_ w: AXUIElement) -> CGWindowID? {
     return _AXUIElementGetWindow(w, &id) == .success && id != 0 ? id : nil
 }
 
-// MARK: - Układ współrzędnych
+// MARK: - Coordinate systems
 
-/// AX i CGEvent liczą od lewego górnego rogu głównego ekranu, AppKit od lewego dolnego.
+/// AX and CGEvent use the main screen's top-left corner as origin, AppKit the bottom-left.
 enum Coords {
     static var primaryHeight: CGFloat { NSScreen.screens.first?.frame.height ?? 0 }
     static func toCocoa(_ r: CGRect) -> NSRect {
@@ -29,12 +29,12 @@ enum Coords {
     }
 }
 
-// MARK: - Akcje na pojedynczym oknie
+// MARK: - Single-window actions
 
 func focusWindow(_ w: AXUIElement, of app: NSRunningApplication) {
     if app.isHidden { app.unhide() }
     if isMinimized(w) { setMinimized(w, false) }
-    // AXFrontmost działa także wtedy, gdy macOS odrzuca activate() z aplikacji w tle.
+    // AXFrontmost works even when macOS ignores activate() called from a background app.
     AXUIElementSetAttributeValue(AXUIElementCreateApplication(app.processIdentifier),
                                  kAXFrontmostAttribute as CFString, kCFBooleanTrue)
     AXUIElementSetAttributeValue(w, kAXMainAttribute as CFString, kCFBooleanTrue)
@@ -76,7 +76,7 @@ final class PreviewPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
-/// Jedna miniatura: tytuł u góry, obraz okna, krzyżyk po najechaniu.
+/// One thumbnail: title on top, window image, close button on hover.
 final class ThumbView: NSView {
     let window_: AXUIElement
     let id: CGWindowID?
@@ -156,7 +156,7 @@ final class ThumbView: NSView {
     @objc private func closeTapped() { onClose?() }
 }
 
-// MARK: - Sterowanie
+// MARK: - Controller
 
 final class PreviewController {
     var enabled = true { didSet { if !enabled { hide() } } }
@@ -165,16 +165,16 @@ final class PreviewController {
     private var timer: Timer?
 
     private var shownPid: pid_t?
-    private var shownIcon = CGRect.zero              // współrzędne AX
+    private var shownIcon = CGRect.zero              // AX coordinates
     private var candidate: (pid: pid_t, since: Date)?
     private var hideAt: Date?
-    private var suppressedPid: pid_t?                // po kliknięciu ikony - nie pokazuj, dopóki kursor nie zejdzie
+    private var suppressedPid: pid_t?                // after an icon click - don't show until the cursor leaves
     private var thumbs: [ThumbView] = []
-    private var cache: [CGWindowID: CGImage] = [:]   // ostatni obraz okna - przydaje się dla zminimalizowanych
+    private var cache: [CGWindowID: CGImage] = [:]   // last image of each window - used for minimized ones
     private var askedForCapture = false
 
-    static let showDelay: TimeInterval = 0.4         // zatrzymanie kursora na ikonie
-    static let switchDelay: TimeInterval = 0.1       // przejście na sąsiednią ikonę przy otwartym panelu
+    static let showDelay: TimeInterval = 0.4         // cursor resting on an icon
+    static let switchDelay: TimeInterval = 0.1       // moving to a neighbouring icon while the panel is open
     static let hideDelay: TimeInterval = 0.3
     static let thumbW: CGFloat = 220
 
@@ -210,7 +210,7 @@ final class PreviewController {
         suppressedPid = nil
         candidate = nil
         guard panel.isVisible else { return }
-        // Kursor w panelu albo w szczelinie między ikoną a panelem - zostaw.
+        // Cursor in the panel or in the gap between icon and panel - keep it open.
         let keep = panel.frame.union(Coords.toCocoa(shownIcon)).insetBy(dx: -10, dy: -10)
         if keep.contains(mouse) { hideAt = nil; return }
         if hideAt == nil { hideAt = Date().addingTimeInterval(Self.hideDelay) }
@@ -224,7 +224,7 @@ final class PreviewController {
         thumbs = []
     }
 
-    // MARK: Budowanie panelu
+    // MARK: Building the panel
 
     private func show(_ app: NSRunningApplication, icon: CGRect) {
         let windows = standardWindows(of: app.processIdentifier)
@@ -267,7 +267,7 @@ final class PreviewController {
         let vertical = dock.height > dock.width
         let n = CGFloat(thumbs.count), spacing: CGFloat = 6, outer: CGFloat = 8
 
-        // Miniatury zmniejszają się, gdy okien jest dużo, żeby panel zmieścił się na ekranie.
+        // Thumbnails shrink when there are many windows, so the panel fits on screen.
         let avail = (vertical ? screen.frame.height : screen.frame.width) - 40
         var w = Self.thumbW, h = w * 0.62 + ThumbView.titleH + ThumbView.gap
         let along = vertical ? h : w
@@ -303,14 +303,14 @@ final class PreviewController {
         panel.setFrame(NSRect(origin: origin, size: size), display: true)
     }
 
-    // MARK: Obrazy okien
+    // MARK: Window images
 
     private func capture(for pid: pid_t) {
         guard CGPreflightScreenCaptureAccess() else {
             if !askedForCapture { askedForCapture = true; CGRequestScreenCaptureAccess() }
             return
         }
-        // Zminimalizowanych nie fotografujemy - zostaje ostatni obraz z pamięci podręcznej.
+        // Minimized windows are not captured - the last cached image stays.
         let wanted = Set(thumbs.filter { !$0.minimized }.compactMap(\.id))
         let scale = NSScreen.main?.backingScaleFactor ?? 2
         let maxPx = Self.thumbW * scale

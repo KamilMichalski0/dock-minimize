@@ -1,10 +1,10 @@
-// DockMinimize - klik w ikonę aktywnej aplikacji w Docku minimalizuje jej okna,
-// kolejny klik przywraca wszystkie. Działa jak pasek zadań w Windowsie.
-// Kółko myszy na ikonie: w górę pokazuje wszystkie okna aplikacji, w dół je minimalizuje.
+// DockMinimize - clicking the active app's Dock icon minimizes its windows,
+// the next click restores all of them. Works like the Windows taskbar.
+// Scrolling on an icon: up shows all of the app's windows, down minimizes them.
 import AppKit
 import ApplicationServices
 
-// MARK: - Dostępność (AX)
+// MARK: - Accessibility (AX)
 
 func axAttr<T>(_ el: AXUIElement, _ name: String) -> T? {
     var value: CFTypeRef?
@@ -23,7 +23,7 @@ func axFrame(_ el: AXUIElement) -> CGRect? {
     return CGRect(origin: pos, size: size)
 }
 
-/// Okna aplikacji, którymi warto się zajmować (zwykłe okna, bez paneli i popoverów).
+/// The app's windows worth acting on (standard windows, no panels or popovers).
 func standardWindows(of pid: pid_t) -> [AXUIElement] {
     let app = AXUIElementCreateApplication(pid)
     let windows: [AXUIElement] = axAttr(app, kAXWindowsAttribute) ?? []
@@ -43,8 +43,8 @@ func setMinimized(_ w: AXUIElement, _ on: Bool) {
 
 // MARK: - Dock
 
-/// Prostokąt Docku, odświeżany co 2 s. Pozwala tanio odrzucić zdarzenia daleko od Docku
-/// (kółko myszy generuje ich dziesiątki na sekundę).
+/// The Dock's rectangle, refreshed every 2 s. Lets us cheaply reject events far from the Dock
+/// (a scroll wheel produces dozens of them per second).
 enum Dock {
     private static var cached: CGRect?
     private static var cachedAt = Date.distantPast
@@ -63,10 +63,10 @@ enum Dock {
         return cached
     }
 
-    /// Aplikacja, której ikona w Docku leży pod punktem `p` (współrzędne ekranu, góra-lewo).
+    /// The app whose Dock icon lies under point `p` (screen coordinates, top-left origin).
     static func app(at p: CGPoint) -> NSRunningApplication? { item(at: p)?.app }
 
-    /// Uruchomiona aplikacja pod punktem `p` razem z prostokątem jej ikony (współrzędne AX).
+    /// The running app under point `p` together with its icon's rectangle (AX coordinates).
     static func item(at p: CGPoint) -> (app: NSRunningApplication, icon: CGRect)? {
         if let f = frame, !f.contains(p) { return nil }
         var hit: AXUIElement?
@@ -87,20 +87,20 @@ enum Dock {
     }
 }
 
-// MARK: - Akcje na oknach
+// MARK: - Window actions
 
 enum Action { case minimizeAll, restoreAll }
 
-/// Co zrobić po kliknięciu ikony. nil = zostaw kliknięcie Dockowi.
+/// What to do on an icon click. nil = leave the click to the Dock.
 func decideClick(for app: NSRunningApplication) -> Action? {
-    if app.isHidden { return nil }                       // Cmd+H - niech Dock zrobi swoje
+    if app.isHidden { return nil }                       // Cmd+H - let the Dock handle it
     let windows = standardWindows(of: app.processIdentifier)
-    guard !windows.isEmpty else { return nil }           // brak okien - Dock otworzy nowe
+    guard !windows.isEmpty else { return nil }           // no windows - the Dock opens a new one
     let visible = windows.filter { !isMinimized($0) }
 
     if app.isActive && !visible.isEmpty { return .minimizeAll }
-    if visible.isEmpty { return .restoreAll }            // wszystko zminimalizowane - przywróć wszystko
-    return nil                                           // aplikacja w tle z oknami - zwykłe przełączenie
+    if visible.isEmpty { return .restoreAll }            // all minimized - restore all
+    return nil                                           // background app with windows - normal switch
 }
 
 func perform(_ action: Action, on app: NSRunningApplication) {
@@ -115,20 +115,20 @@ func perform(_ action: Action, on app: NSRunningApplication) {
     }
 }
 
-// MARK: - Przechwytywanie zdarzeń
+// MARK: - Event interception
 
-/// Wywoływane przy każdym kliknięciu i przewinięciu nad Dockiem (podgląd okien się wtedy chowa).
+/// Called on every click and scroll over the Dock (window previews hide then).
 var onDockInteraction: ((CGPoint) -> Void)?
 
-/// Znacznik zdarzeń, które sami odsyłamy do Docku - tap ma je przepuścić bez zmian.
+/// Marks events we replay to the Dock ourselves - the tap must pass them through unchanged.
 private let replayMarker: Int64 = 0x444D_494E  // "DMIN"
 
 final class EventTap {
     var enabled = true
     fileprivate var tap: CFMachPort?
 
-    /// Naciśnięcie na ikonie aktywnej aplikacji, wstrzymane do czasu, aż wiadomo,
-    /// czy to kliknięcie (minimalizuj), czy przeciąganie / przytrzymanie (oddaj Dockowi).
+    /// A press on the active app's icon, held back until we know whether it is
+    /// a click (minimize) or a drag / press-and-hold (hand it to the Dock).
     private struct Pending {
         let down: CGEvent
         let app: NSRunningApplication
@@ -139,8 +139,8 @@ final class EventTap {
 
     private var lastScrollAction = Date.distantPast
 
-    static let dragThreshold: CGFloat = 5    // px ruchu, od którego to przeciąganie
-    static let holdDelay: TimeInterval = 0.4 // dłuższe przytrzymanie = menu Docku
+    static let dragThreshold: CGFloat = 5    // px of movement that makes it a drag
+    static let holdDelay: TimeInterval = 0.4 // a longer hold = the Dock's menu
     static let scrollCooldown: TimeInterval = 0.5
 
     func start() -> Bool {
@@ -175,7 +175,7 @@ final class EventTap {
         }
     }
 
-    // MARK: Kliknięcie i przeciąganie
+    // MARK: Click and drag
 
     private func mouseDown(_ event: CGEvent) -> CGEvent? {
         cancelPending()
@@ -188,7 +188,7 @@ final class EventTap {
 
         var p = Pending(down: copy, app: app, action: action)
         p.timer = Timer.scheduledTimer(withTimeInterval: Self.holdDelay, repeats: false) { [weak self] _ in
-            self?.replayDown()               // przytrzymanie - Dock pokaże swoje menu
+            self?.replayDown()               // press-and-hold - the Dock shows its menu
         }
         pending = p
         return nil
@@ -198,7 +198,7 @@ final class EventTap {
         guard let p = pending else { return event }
         let a = p.down.location, b = event.location
         guard hypot(b.x - a.x, b.y - a.y) >= Self.dragThreshold else { return nil }
-        // Przeciąganie: najpierw wstrzymane naciśnięcie, potem ten ruch - w tej kolejności.
+        // Drag: first the held-back press, then this move - in that order.
         replayDown()
         post(event)
         return nil
@@ -230,19 +230,19 @@ final class EventTap {
         e.post(tap: .cgSessionEventTap)
     }
 
-    // MARK: Kółko myszy
+    // MARK: Scroll wheel
 
     private func scroll(_ event: CGEvent) -> CGEvent? {
         guard enabled, let app = Dock.app(at: event.location) else { return event }
 
-        // Bezwładność gładzika (rozpędzone przewijanie po oderwaniu palców) i ciąg zdarzeń
-        // jednego ruchu - jedna akcja na gest.
+        // Trackpad momentum (scrolling that continues after lifting the fingers) and the stream
+        // of events from one movement - one action per gesture.
         if event.getIntegerValueField(.scrollWheelEventMomentumPhase) != 0 { return nil }
         if Date().timeIntervalSince(lastScrollAction) < Self.scrollCooldown { return nil }
 
         let delta = event.getDoubleValueField(.scrollWheelEventPointDeltaAxis1)
         guard abs(delta) >= 1 else { return nil }
-        // Przy "naturalnym" przewijaniu znak jest odwrócony; liczy się fizyczny ruch palców / kółka.
+        // With "natural" scrolling the sign is inverted; what counts is the physical finger / wheel movement.
         let inverted = NSEvent(cgEvent: event)?.isDirectionInvertedFromDevice ?? false
         let up = (inverted ? -delta : delta) > 0
 
@@ -259,7 +259,7 @@ private func tapCallback(proxy: CGEventTapProxy, type: CGEventType, event: CGEve
     return Unmanaged.passUnretained(out)
 }
 
-// MARK: - Aplikacja na pasku menu
+// MARK: - Menu bar app
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let events = EventTap()
@@ -289,7 +289,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         startWhenTrusted()
     }
 
-    /// Bez uprawnienia Dostępności tap się nie utworzy - pytamy raz i czekamy, aż użytkownik je da.
+    /// Without the Accessibility permission the tap cannot be created - ask once and wait until the user grants it.
     func startWhenTrusted() {
         let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
         if AXIsProcessTrustedWithOptions(opts), events.start() { previews.start(); return }
@@ -311,7 +311,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-// Jedna kopia naraz (np. "Zakończ i otwórz ponownie" z okna uprawnień plus autostart).
+// One instance at a time (e.g. "Quit & Reopen" from the permission dialog plus the login agent).
 if NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
     .contains(where: { $0.processIdentifier != getpid() }) { exit(0) }
 

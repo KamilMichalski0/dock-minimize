@@ -1,7 +1,8 @@
 #!/bin/zsh
-# Buduje DockMinimize.app i instaluje do /Applications.
-# Podpis stałym lokalnym certyfikatem "DockMinimize Local" sprawia, że uprawnienie
-# Dostępności przetrwa przebudowę; bez niego podpis ad-hoc i uprawnienie trzeba dać od nowa.
+# Builds DockMinimize.app and installs it to /Applications.
+# Signing with the stable local certificate "DockMinimize Local" (see make-cert.sh) keeps
+# the Accessibility permission across rebuilds; without it the build is ad-hoc signed
+# and the permission has to be granted again.
 set -e
 cd "${0:A:h}"
 APP=build/DockMinimize.app
@@ -16,6 +17,6 @@ else
 fi
 rm -rf /Applications/DockMinimize.app
 ditto $APP /Applications/DockMinimize.app
-# Restart przez launchd (zwykłe pkill launchd od razu podnosi, czasem jeszcze stary plik).
+# Restart through launchd (a plain pkill gets relaunched by launchd at once, sometimes from the old binary).
 launchctl kickstart -k gui/$(id -u)/pl.spartcom.dockminimize 2>/dev/null || open /Applications/DockMinimize.app
-echo "Zainstalowano /Applications/DockMinimize.app"
+echo "Installed /Applications/DockMinimize.app"

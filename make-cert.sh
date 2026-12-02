@@ -1,9 +1,9 @@
 #!/bin/zsh
-# Jednorazowo: lokalny certyfikat do podpisywania "DockMinimize Local" w pęku kluczy.
-# Dzięki niemu uprawnienia (Dostępność, Nagrywanie ekranu) przetrwają przebudowę programu.
+# One-time: a local code signing certificate "DockMinimize Local" in the login keychain.
+# It keeps the permissions (Accessibility, Screen Recording) across rebuilds.
 set -e
 if security find-certificate -c "DockMinimize Local" >/dev/null 2>&1; then
-  echo "Certyfikat już istnieje."; exit 0
+  echo "Certificate already exists."; exit 0
 fi
 D=$(mktemp -d); trap 'rm -rf $D' EXIT
 cat > $D/c.cnf <<'CNF'
@@ -23,4 +23,4 @@ P=$(openssl rand -hex 12)
 openssl pkcs12 -export -inkey $D/k.pem -in $D/c.pem -out $D/c.p12 -passout pass:$P -legacy 2>/dev/null \
   || openssl pkcs12 -export -inkey $D/k.pem -in $D/c.pem -out $D/c.p12 -passout pass:$P
 security import $D/c.p12 -k ~/Library/Keychains/login.keychain-db -P $P -T /usr/bin/codesign
-echo "Gotowe: certyfikat DockMinimize Local."
+echo "Done: certificate DockMinimize Local created."
